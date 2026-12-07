@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -19,7 +20,9 @@ import (
 	"github.com/sriharifortitude/apkwarden/internal/waiver"
 )
 
-const version = "0.1.0"
+// version is set when linking a release; otherwise versionString reports the version Go
+// recorded for the module.
+var version = "dev"
 
 const usage = `usage:
   apkwarden scan [flags] <app.apk | AndroidManifest.xml>
@@ -55,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	case "-V", "--version", "version":
-		fmt.Fprintln(stdout, "apkwarden", version)
+		fmt.Fprintln(stdout, "apkwarden", versionString())
 		return 0
 	}
 	fmt.Fprintf(stderr, "apkwarden: unknown command %q\n\n%s\n", args[0], usage)
@@ -121,7 +124,7 @@ func scan(args []string, stdout, stderr io.Writer) int {
 	run := &report.Run{
 		Input: input, Manifest: m, FailOn: threshold, Today: today, Rules: rules.All(),
 		Items: report.Build(findings, waivers, today), Unused: waivers.Unused(findings),
-		ToolName: "apkwarden", ToolVer: version, ToolURL: "https://github.com/sriharifortitude/apkwarden",
+		ToolName: "apkwarden", ToolVer: versionString(), ToolURL: "https://github.com/sriharifortitude/apkwarden",
 	}
 
 	switch *format {
@@ -179,4 +182,17 @@ func notAXMLHint(data []byte) string {
 		return "this is a plain-text manifest, from a source tree. apkwarden reads the compiled one inside a built APK (a source manifest is missing what the build merges in from libraries, so it would be misleading to scan)"
 	}
 	return "not an APK (zip) or a compiled AndroidManifest.xml"
+}
+
+// versionString is the version set when linking, or else the one Go recorded for the module
+// the binary was built from: "v0.1.2" for go install ...@v0.1.2, or one made from the
+// repository's history for a local build.
+func versionString() string {
+	if version != "dev" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return version
 }
